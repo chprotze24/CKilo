@@ -267,6 +267,16 @@ export function candidates(query, foods, limit) {
   return foods.filter((f) => q.every((x) => f.words.some((w) => w.startsWith(x))))
     .sort((a, b) => a.norm.length - b.norm.length || (a.code < b.code ? -1 : 1)).slice(0, limit);
 }
+// Übliche Namen, die im BLS anders heißen.
+const ALIAS = [[/kaiserschmarrn/g, 'kaiserschmarren'], [/spag?h?etti|nudeln|pasta/g, 'teigwaren'], [/bolognese/g, 'bologneser'], [/kaesespaetzle/g, 'kaese spaetzle'], [/pommes(?! frites)/g, 'pommes frites']];
+export const isDish = (f) => /^[XY]/.test(f.code);
+/** Freie Suche in der eingebauten Liste; findet sie wenig, auch mit den BLS-Namen und in zusammengesetzten Wörtern (Eierteigwaren). */
+export function searchFoods(query, foods, limit) {
+  const first = rank(query, candidates(query, foods, 200)), alt = words(ALIAS.reduce((q, [a, b]) => q.replace(a, b), normalize(query)));
+  if (first.length >= 3 || !alt.length) return first.slice(0, limit);
+  const more = foods.filter((f) => !first.includes(f) && alt.every((w) => f.norm.includes(w))).sort((a, b) => a.norm.length - b.norm.length || (a.code < b.code ? -1 : 1));
+  return [...first, ...more].slice(0, limit);
+}
 export const bestMatch = (name, foods) => rank(name, candidates(name, foods, 50), true)[0] || null;
 
 // ---------- KI-Antwort ----------

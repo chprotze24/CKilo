@@ -67,3 +67,4 @@ dialog .x{position:absolute;top:10px;right:10px}
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 78px);transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:12px;padding:4px 16px;min-height:46px;display:none;align-items:center;gap:16px;width:max-content;max-width:calc(100% - 32px);z-index:9;font-size:15px}
 #toast.on{display:flex}#toast button{font-weight:700;min-height:40px;text-decoration:underline;text-underline-offset:3px}
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:up .22s ease-out}@keyframes up{from{transform:translateY(40px);opacity:0}}}
+dialog h2.sub{font-size:17px;margin:14px 0 4px}

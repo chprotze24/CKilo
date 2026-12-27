@@ -303,16 +303,29 @@ export function parseEstimate(text) {
   const kcal = Math.round(looseNum(obj.kcal));
   return kcal >= 1 && kcal <= C.MAX_KCAL ? { name, components: [], kcal } : null;
 }
-/** Trefferliste der Produktsuche: { code, name, brand, qty, kcal100|null, serving }, doppelte und namenlose entfallen. */
-export function parseSearch(r) {
-  if (!Array.isArray(r?.products)) return null;
-  const seen = new Set(), txt = (v) => typeof v === 'string' ? v.trim() : '';
-  return r.products.flatMap((p) => {
-    const x = parseProduct({ product: p }), code = txt(p?.code), brand = txt(p?.brands).split(',')[0].trim(), qty = txt(p?.quantity);
-    if (!x?.name || !/^\d{6,14}$/.test(code)) return [];
-    const kcal100 = x.kcal100 != null && x.kcal100 <= C.MAX_KCAL100 ? x.kcal100 : null, key = `${normalize(x.name)}|${normalize(brand)}|${kcal100 && Math.round(kcal100)}`;
-    return seen.has(key) ? [] : (seen.add(key), [{ code, name: x.name, brand, qty, kcal100, serving: x.serving }]);
-  });
+// ---------- Produktliste ----------
+const fold = (t) => t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/\p{M}+/gu, '').replace(/[^\p{L}\p{Nd}\n\t]+/gu, ' ');
+/** Liest die Produktliste; wirft, wenn sie unvollständig ist. */
+export function parseProducts(text) {
+  const nl = text.indexOf('\n'), [magic, version, date, count] = text.slice(0, nl).split('\t');
+  const body = text.slice(nl + 1).replace(/\n$/, ''), lines = body.split('\n');
+  if (magic !== 'kilocoach-produkte' || version !== '1' || lines.length !== Number(count)) throw new Error('Die Produktliste ist unvollständig. Versuch es noch einmal.');
+  const item = (i) => { const [name, brand, qty, kcal, serving, code] = lines[i].split('\t'); return { name, brand, qty, kcal100: Number(kcal), serving: Number(serving) || null, code }; };
+  return { date, lines, hay: fold(body).split('\n'), item };
+}
+/** Alle Suchwörter müssen in Name oder Marke stehen. Ganze Wörter vor Wortanfängen vor Wortteilen, danach nach Beliebtheit. */
+export function searchList(l, query, limit = 60) {
+  const q = fold(query).replace(/[\n\t]/g, ' ').split(' ').filter(Boolean), hits = [];
+  if (!q.length) return [];
+  for (let i = 0; i < l.hay.length; i++) {
+    const line = l.hay[i]; let ok = true;
+    for (const w of q) if (!line.includes(w)) { ok = false; break; }
+    if (!ok) continue;
+    const t = ` ${line.split('\t', 2).join(' ')} `; let score = 0;
+    for (const w of q) { const s = t.includes(` ${w} `) ? 0 : t.includes(` ${w}`) ? 1 : t.includes(w) ? 3 : -1; if (s < 0) { ok = false; break; } score += s; }
+    if (ok) hits.push([score, i]);
+  }
+  return hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, limit).map((h) => l.item(h[1]));
 }
 /** Open-Food-Facts-Antwort: { name, kcal100|null, serving } oder null (nicht gefunden). */
 export function parseProduct(r) {

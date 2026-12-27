@@ -24,10 +24,14 @@ Web-App für die Kalorienbilanz, portiert von der Android-App [Kilocoach](https:
 - Abend-Erinnerung (Ersatz: tägliche Erinnerung in der iPhone-App „Erinnerungen“)
 - KI auf dem Gerät (Gemini Nano), CSV-Export, Import von Android-Sicherungen
 
+## Produktsuche
+
+Die Aufgabe `.github/workflows/produkte.yml` baut jeden Montag aus dem Export von Open Food Facts eine Liste deutscher Produkte und legt sie im Branch `produkte` ab. Die App lädt sie von dort und durchsucht sie auf dem iPhone. Von Hand starten: Actions → Produktliste → „Run workflow“. Heißt das Repository anders, die Adresse in `js/products.js` anpassen.
+
 ## Ändern
 
 `js/domain.js` enthält die Formeln, `js/app.js` die Oberfläche. Nach jeder Änderung in `sw.js` die `VERSION` erhöhen, sonst zeigt das iPhone die alte Fassung. Danach die App ein- bis zweimal neu starten.
 
 ## Lizenzen
 
-Code: MIT (`LICENSE`). Lebensmittel: Max Rubner-Institut (2025), Bundeslebensmittelschlüssel (BLS) 4.0, CC BY 4.0, DOI 10.25826/Data20251217-134202-0, nur Energiewerte. Barcode- und Produktdaten: © Open Food Facts contributors, ODbL. Scanner: zxing-wasm, MIT (`lib/LICENSE-zxing-wasm`).
+Code: MIT (`LICENSE`). Lebensmittel: Max Rubner-Institut (2025), Bundeslebensmittelschlüssel (BLS) 4.0, CC BY 4.0, DOI 10.25826/Data20251217-134202-0, nur Energiewerte. Barcode- und Produktdaten: Contains data from Open Food Facts, available under the Open Database License (auch die abgeleitete Liste im Branch `produkte`). Scanner: zxing-wasm, MIT (`lib/LICENSE-zxing-wasm`).

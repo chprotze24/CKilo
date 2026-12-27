@@ -1,0 +1,48 @@
+# Baut einmal pro Woche die deutsche Produktliste aus dem Export von Open Food Facts.
+# Sie liegt im eigenen Branch "produkte", der jedes Mal ersetzt wird, damit das Repository klein bleibt.
+name: Produktliste
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/produkte.py', '.github/workflows/produkte.yml']
+permissions:
+  contents: write
+concurrency: produkte
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Liste bauen
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/liste"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 30 -A "Kilocoach-Web (https://github.com/$GITHUB_REPOSITORY)" \
+            -o "$RUNNER_TEMP/export.csv.gz" https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz
+          gzip -dc "$RUNNER_TEMP/export.csv.gz" | python3 tools/produkte.py "$RUNNER_TEMP/liste/produkte.tsv"
+          ls -l "$RUNNER_TEMP/liste"
+      - name: Veröffentlichen
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/liste"
+          cat > README.md <<'TXT'
+          # Produktliste für Kilocoach
+
+          Contains data from Open Food Facts, available under the Open Database License.
+
+          Auszug aus https://world.openfoodfacts.org/data: in Deutschland verkaufte Produkte mit Name, Marke, Packung, kcal je 100 g, Portion und Barcode.
+          Diese abgeleitete Datenbank steht unter der Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+          TXT
+          git init -q -b produkte
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add . && git commit -qm "Produktliste $(date +%F)"
+          git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" produkte

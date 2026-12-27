@@ -2,7 +2,8 @@
 import * as D from './domain.js';
 import * as S from './store.js';
 import { estimate, prepareImage, PROVIDERS } from './ai.js';
-import { startScan, scanFile, lookup, searchProducts } from './scan.js';
+import { startScan, scanFile, lookup } from './scan.js';
+import { findProducts, findCode } from './products.js';
 
 const { C } = D, $ = (q, el = document) => el.querySelector(q);
 const view = $('#view'), tabsEl = $('#tabs'), sheetEl = $('#sheet'), toastEl = $('#toast');
@@ -293,7 +294,7 @@ V.ai = () => { const p = st.settings.provider; return `${back()}<h1>Foto-Schätz
 V.data = () => `${back()}<h1>Sicherung</h1><section class="card stack"><p>Deine Daten liegen nur auf diesem iPhone. Löschst du die App vom Home-Bildschirm, sind sie weg. Sichere sie deshalb ab und zu, zum Beispiel in iCloud Drive.</p>${btn('export', 'Sicherung erstellen', 'main wide')}
   <label class="btn wide" style="position:relative;margin:0;color:inherit;font-size:17px">Sicherung laden<input type="file" accept=".json,application/json" data-i="import"></label></section>`;
 V.about = () => `${back()}<h1>Quellen und Lizenzen</h1><section class="card stack"><p>Diese Web-App ist eine Portierung der Android-App Kilocoach, die als Beispielprojekt des Magazins c’t entstanden ist (MIT-Lizenz, © 2026 dgi-ct).</p>
-  <p><b>Lebensmittel:</b> Max Rubner-Institut (2025), Bundeslebensmittelschlüssel (BLS) 4.0, CC BY 4.0, DOI 10.25826/Data20251217-134202-0. Übernommen sind nur die Energiewerte.</p><p><b>Barcodes und Produktsuche:</b> © Open Food Facts contributors, Open Database License.</p><p><b>MET-Werte:</b> Compendium of Physical Activities.</p><p><b>Scanner:</b> zxing-wasm, MIT-Lizenz.</p><p class="mute">Alle Ergebnisse sind Schätzungen und ersetzen keine ärztliche oder ernährungsfachliche Beratung.</p></section>`;
+  <p><b>Lebensmittel:</b> Max Rubner-Institut (2025), Bundeslebensmittelschlüssel (BLS) 4.0, CC BY 4.0, DOI 10.25826/Data20251217-134202-0. Übernommen sind nur die Energiewerte.</p><p><b>Barcodes und Produktsuche:</b> Contains data from Open Food Facts, available under the Open Database License. Die Produktliste ist ein Auszug mit deutschen Produkten und steht ebenfalls unter der ODbL.</p><p><b>MET-Werte:</b> Compendium of Physical Activities.</p><p><b>Scanner:</b> zxing-wasm, MIT-Lizenz.</p><p class="mute">Alle Ergebnisse sind Schätzungen und ersetzen keine ärztliche oder ernährungsfachliche Beratung.</p></section>`;
 
 const TABS = [['start', 'Start'], ['food', 'Mahlzeiten'], ['act', 'Aktivitäten'], ['weight', 'Gewicht'], ['more', 'Mehr']];
 function render() {
@@ -313,14 +314,15 @@ const toDish = (name, k, origin, meal) => {
 };
 function searchSheet(q = '') {
   sheet(`<h2>Produkt suchen</h2><form data-f="search" class="row" style="align-items:end"><div class="grow">${field('Produkt und Marke, z. B. Rewe Salami', 'q', q, 'type="search" enterkeyhint="search"')}</div><button class="btn main" style="margin-bottom:12px">Suchen</button></form>
-    <p class="err" role="alert"></p><div data-o="found" aria-live="polite"><small>Der Suchbegriff wird an Open Food Facts gesendet.</small></div>`, { back: q });
+    <p class="err" role="alert"></p><div data-o="found" aria-live="polite"><small>Beim ersten Mal lädt Kilocoach die Produktliste herunter, danach geht die Suche offline.</small></div>`, { back: q });
   if (q) runSearch(q); else $('input', sheetEl).focus();
 }
 async function runSearch(q) {
   const ctx = sheetCtx, box = $('[data-o=found]', sheetEl), run = ctx.run = (ctx.run || 0) + 1, alive = () => sheetCtx === ctx && ctx.run === run;
   ctx.q = q; ctx.products = []; box.innerHTML = '<p role="status">Wird gesucht …</p>'; setErr(sheetEl, '');
   let l = [], msg = '', base = [];
-  try { l = await searchProducts(q, alive); if (!l.length) msg = 'Kein Produkt gefunden. Versuch es mit weniger Wörtern.'; } catch (e) { msg = e.message; }
+  const status = $('[role=status]', box);
+  try { l = await findProducts(q, (mb) => { if (alive()) status.textContent = `Produktliste wird geladen … ${nf(mb, 1)} MB`; }); if (!l.length) msg = 'Kein Produkt gefunden. Versuch es mit weniger Wörtern.'; } catch (e) { msg = e.message; }
   try { await loadFoods(); base = D.rank(q, D.candidates(q, foods, 200)).slice(0, 8); } catch { /* dann nur Produkte */ }
   if (!alive()) return;
   ctx.products = l; setErr(sheetEl, msg);
@@ -348,7 +350,7 @@ async function handleCode(code) {
   stopScan?.(); stopScan = null;
   sheet('<h2>Barcode</h2><p role="status">Produkt wird gesucht …</p>'); const ctx = sheetCtx;
   let p, msg;
-  try { p = await lookup(code); if (!p) msg = `Zum Barcode ${code} gibt es kein Produkt bei Open Food Facts.`; } catch (e) { msg = e.message; }
+  try { try { p = await lookup(code); } catch (e) { p = await findCode(code); if (!p) throw e; } if (!p) msg = `Zum Barcode ${code} gibt es kein Produkt bei Open Food Facts.`; } catch (e) { msg = e.message; }
   if (sheetCtx !== ctx) return;
   if (p) productSheet(code, p);
   else sheet(`<h2>Barcode</h2><p class="err" role="alert">${esc(msg)}</p><div class="stack">${btn('scan', 'Neu scannen', 'main wide')}${btn('manualInstead', 'Manuell eintragen', 'wide')}</div>`);

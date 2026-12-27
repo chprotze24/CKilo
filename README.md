@@ -30,4 +30,4 @@ Web-App für die Kalorienbilanz, portiert von der Android-App [Kilocoach](https:
 
 ## Lizenzen
 
-Code: MIT (`LICENSE`). Lebensmittel: Max Rubner-Institut (2025), Bundeslebensmittelschlüssel (BLS) 4.0, CC BY 4.0, DOI 10.25826/Data20251217-134202-0, nur Energiewerte. Barcode-Daten: © Open Food Facts contributors, ODbL. Scanner: zxing-wasm, MIT (`lib/LICENSE-zxing-wasm`).
+Code: MIT (`LICENSE`). Lebensmittel: Max Rubner-Institut (2025), Bundeslebensmittelschlüssel (BLS) 4.0, CC BY 4.0, DOI 10.25826/Data20251217-134202-0, nur Energiewerte. Barcode- und Produktdaten: © Open Food Facts contributors, ODbL. Scanner: zxing-wasm, MIT (`lib/LICENSE-zxing-wasm`).

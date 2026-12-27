@@ -2,7 +2,7 @@
 import * as D from './domain.js';
 import * as S from './store.js';
 import { estimate, prepareImage, PROVIDERS } from './ai.js';
-import { startScan, scanFile, lookup } from './scan.js';
+import { startScan, scanFile, lookup, searchProducts } from './scan.js';
 
 const { C } = D, $ = (q, el = document) => el.querySelector(q);
 const view = $('#view'), tabsEl = $('#tabs'), sheetEl = $('#sheet'), toastEl = $('#toast');
@@ -27,7 +27,7 @@ const PATH = {
   weight: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 9a6 6 0 0 1 8 0l-2 3h-4z"/>', more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
   MANUAL: '<path d="M6 3h9l4 4v14H6zM9 12h6M9 16h6"/>', PHOTO: '<path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3.2"/>', BARCODE: '<path d="M4 6v12M8 6v12M11 6v12M15 6v12M17.500 6v12M20.500 6v12"/>', DRINK: '<path d="M6 4h12l-2 16H8zM7 10h10"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', star: '<path d="m12 4 2.500 5.200 5.700.7-4.200 3.900 1.100 5.600L12 16.600l-5.100 2.800L8 13.800 3.800 9.900l5.700-.7z"/>', edit: '<path d="m5 19 1-4L16 5l3 3L9 18z"/>', trash: '<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>',
-  lock: '<rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/>', open: '<rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 5.800-1"/>', close: '<path d="M6 6l12 12M18 6 6 18"/>', left: '<path d="m15 5-7 7 7 7"/>', right: '<path d="m9 5 7 7-7 7"/>', undo: '<path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 0 10"/>',
+  lock: '<rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/>', open: '<rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 5.800-1"/>', search: '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>', close: '<path d="M6 6l12 12M18 6 6 18"/>', left: '<path d="m15 5-7 7 7 7"/>', right: '<path d="m9 5 7 7-7 7"/>', undo: '<path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 0 10"/>',
 };
 const ic = (n, fill) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"${fill ? ' style="fill:currentColor"' : ''}>${PATH[n]}</svg>`;
 const btn = (a, label, cls = '', data = '') => `<button type="button" class="btn ${cls}" data-a="${a}" ${data}>${label}</button>`;
@@ -188,8 +188,8 @@ const entryList = (l) => l.length ? `<ul class="list">${l.map(entryRow).join('')
 V.food = () => {
   const l = foodOn(day), head = `<h1>Mahlzeiten</h1>${dayNav()}${seg('foodTab', [['manual', 'Manuell'], ['list', 'Liste'], ['photo', 'Foto'], ['drinks', 'Getränke']], foodTab)}`;
   const sumCard = `<section class="card"><div class="row between"><h2>Tagessumme</h2><b class="num">${kcal(l.reduce((a, e) => a + e.kcal, 0))}</b></div><div style="margin-top:6px">${entryList(l)}</div></section>`;
-  if (foodTab === 'manual') return `${head}<form class="card" data-f="manual">${field('Name', 'name', '', `maxlength="${C.MAX_NAME}"`)}${field('Kalorien (kcal)', 'kcal', '', INT)}<p class="err" role="alert"></p>
-    <div class="stack"><button class="btn main wide">Hinzufügen</button>${btn('ingredients', 'Mit Zutaten erfassen', 'wide')}</div></form>${sumCard}`;
+  if (foodTab === 'manual') return `${head}<div style="margin-bottom:12px">${btn('search', ic('search') + 'Produkt suchen', 'main wide')}</div><form class="card" data-f="manual">${field('Name', 'name', '', `maxlength="${C.MAX_NAME}"`)}${field('Kalorien (kcal)', 'kcal', '', INT)}<p class="err" role="alert"></p>
+    <div class="stack"><button class="btn wide">Hinzufügen</button>${btn('ingredients', 'Mit Zutaten erfassen', 'wide')}</div></form>${sumCard}`;
   if (foodTab === 'list') {
     const fav = sorted(st.dishes.filter((d) => d.fav)), rest = sorted(st.dishes.filter((d) => !d.fav));
     const row = (d) => `<li><button type="button" class="hit" data-a="useDish" data-id="${d.id}">${ic(d.origin || 'MANUAL')}<span class="t">${esc(d.name)}<small class="num">${kcal(d.kcal)}${d.meal ? ', mit Zutaten' : ''}</small></span></button>${ib('favDish', 'star', d.fav ? 'Aus Favoriten entfernen' : 'Zu Favoriten', d.id, d.fav)}${ib('editDish', 'edit', `${d.name} bearbeiten`, d.id)}</li>`;
@@ -203,8 +203,8 @@ function photoCard() {
   const p = st.settings.provider;
   if (!photo) return `<section class="card stack"><label class="btn main wide" style="position:relative;margin:0">${ic('PHOTO')}Foto aufnehmen<input type="file" accept="image/*" capture="environment" data-i="photo"></label>
     <label class="btn wide" style="position:relative;margin:0;color:inherit;font-size:17px">Aus Fotos wählen<input type="file" accept="image/*" data-i="photo"></label>
-    ${btn('scan', ic('BARCODE') + 'Barcode scannen', 'wide')}
-    <small>Beim Foto schätzt eine KI Zutaten und Kalorien. Beim Barcode kommen die Werte von Open Food Facts.</small></section>`;
+    ${btn('scan', ic('BARCODE') + 'Barcode scannen', 'wide')}${btn('search', ic('search') + 'Produkt suchen', 'wide')}
+    <small>Beim Foto schätzt eine KI Zutaten und Kalorien. Bei Barcode und Suche kommen die Werte von Open Food Facts.</small></section>`;
   const err = photo.error;
   return `<section class="card"><img class="photo" src="${photo.url}" alt="Dein Foto">
     ${photo.busy ? `<p role="status" style="margin-bottom:12px">Kalorien werden geschätzt …</p>${btn('cancelPhoto', 'Abbrechen', 'wide')}` : `
@@ -293,7 +293,7 @@ V.ai = () => { const p = st.settings.provider; return `${back()}<h1>Foto-Schätz
 V.data = () => `${back()}<h1>Sicherung</h1><section class="card stack"><p>Deine Daten liegen nur auf diesem iPhone. Löschst du die App vom Home-Bildschirm, sind sie weg. Sichere sie deshalb ab und zu, zum Beispiel in iCloud Drive.</p>${btn('export', 'Sicherung erstellen', 'main wide')}
   <label class="btn wide" style="position:relative;margin:0;color:inherit;font-size:17px">Sicherung laden<input type="file" accept=".json,application/json" data-i="import"></label></section>`;
 V.about = () => `${back()}<h1>Quellen und Lizenzen</h1><section class="card stack"><p>Diese Web-App ist eine Portierung der Android-App Kilocoach, die als Beispielprojekt des Magazins c’t entstanden ist (MIT-Lizenz, © 2026 dgi-ct).</p>
-  <p><b>Lebensmittel:</b> Max Rubner-Institut (2025), Bundeslebensmittelschlüssel (BLS) 4.0, CC BY 4.0, DOI 10.25826/Data20251217-134202-0. Übernommen sind nur die Energiewerte.</p><p><b>Barcodes:</b> © Open Food Facts contributors, Open Database License.</p><p><b>MET-Werte:</b> Compendium of Physical Activities.</p><p><b>Scanner:</b> zxing-wasm, MIT-Lizenz.</p><p class="mute">Alle Ergebnisse sind Schätzungen und ersetzen keine ärztliche oder ernährungsfachliche Beratung.</p></section>`;
+  <p><b>Lebensmittel:</b> Max Rubner-Institut (2025), Bundeslebensmittelschlüssel (BLS) 4.0, CC BY 4.0, DOI 10.25826/Data20251217-134202-0. Übernommen sind nur die Energiewerte.</p><p><b>Barcodes und Produktsuche:</b> © Open Food Facts contributors, Open Database License.</p><p><b>MET-Werte:</b> Compendium of Physical Activities.</p><p><b>Scanner:</b> zxing-wasm, MIT-Lizenz.</p><p class="mute">Alle Ergebnisse sind Schätzungen und ersetzen keine ärztliche oder ernährungsfachliche Beratung.</p></section>`;
 
 const TABS = [['start', 'Start'], ['food', 'Mahlzeiten'], ['act', 'Aktivitäten'], ['weight', 'Gewicht'], ['more', 'Mehr']];
 function render() {
@@ -311,10 +311,27 @@ const toDish = (name, k, origin, meal) => {
   if (err) { toast(nameTaken(st.dishes, name.trim()) ? 'Gibt es schon in der Gerichteliste.' : err); return; }
   st.dishes.push({ id: uid(), name: name.trim(), kcal: k, origin, fav: false, meal: meal?.editable ? D.rebased(meal) : null }); persist(); toast('Zur Gerichteliste hinzugefügt');
 };
-function productSheet(code, p) {
+function searchSheet(q = '') {
+  sheet(`<h2>Produkt suchen</h2><form data-f="search" class="row" style="align-items:end"><div class="grow">${field('Produkt und Marke, z. B. Rewe Salami', 'q', q, 'type="search" enterkeyhint="search"')}</div><button class="btn main" style="margin-bottom:12px">Suchen</button></form>
+    <p class="err" role="alert"></p><div data-o="found" aria-live="polite"><small>Der Suchbegriff wird an Open Food Facts gesendet.</small></div>`, { back: q });
+  if (q) runSearch(q); else $('input', sheetEl).focus();
+}
+async function runSearch(q) {
+  const ctx = sheetCtx, box = $('[data-o=found]', sheetEl), run = ctx.run = (ctx.run || 0) + 1, alive = () => sheetCtx === ctx && ctx.run === run;
+  ctx.q = q; ctx.products = []; box.innerHTML = '<p role="status">Wird gesucht …</p>'; setErr(sheetEl, '');
+  let l = [], msg = '', base = [];
+  try { l = await searchProducts(q, alive); if (!l.length) msg = 'Kein Produkt gefunden. Versuch es mit weniger Wörtern.'; } catch (e) { msg = e.message; }
+  try { await loadFoods(); base = D.rank(q, D.candidates(q, foods, 200)).slice(0, 8); } catch { /* dann nur Produkte */ }
+  if (!alive()) return;
+  ctx.products = l; setErr(sheetEl, msg);
+  const row = (a, id, name, sub, k) => `<li><button type="button" class="hit" data-a="${a}" data-id="${id}"><span class="t">${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="num mute" style="text-align:right">${k == null ? 'ohne kcal' : nf(k)}</span></button></li>`;
+  box.innerHTML = (l.length || base.length ? '<p><small>Zahlen: kcal pro 100 g</small></p>' : '') + (l.length ? `<ul class="list">${l.map((p, i) => row('takeProduct', i, p.name, [p.brand, p.qty].filter(Boolean).join(', '), p.kcal100)).join('')}</ul>` : '')
+    + (base.length ? `<h2 style="font-size:17px;margin:14px 0 4px">Allgemeine Lebensmittel</h2><ul class="list">${base.map((f) => row('takeBase', f.code, f.name, '', f.kcal)).join('')}</ul>` : '');
+}
+function productSheet(code, p, opt = {}) {
   sheet(`<h2>${p.name ? 'Produkt' : 'Produkt ohne Namen'}</h2><form data-f="product">${field('Name', 'name', p.name.slice(0, C.MAX_NAME), `maxlength="${C.MAX_NAME}"`)}<div class="two">${field('kcal pro 100 g', 'k100', p.kcal100 == null ? '' : String(Math.round(p.kcal100 * 10) / 10).replace('.', ','), `${DEC} data-i="product"`)}${field('Menge in g', 'grams', 100, `${INT} data-i="product"`)}</div>
     ${p.serving ? `<p style="margin-bottom:10px">${btn('serving', `Eine Portion: ${p.serving} g`, 'small', `data-g="${p.serving}"`)}</p>` : ''}${p.kcal100 == null ? '<p style="margin-bottom:10px"><small>Für dieses Produkt fehlen die Kalorien. Sie stehen auf der Verpackung.</small></p>' : ''}
-    <p class="big num" data-o="pk" style="margin-bottom:12px"></p><p class="err" role="alert"></p><div class="stack"><button class="btn main wide">Eintragen</button>${btn('productDish', 'Zur Gerichteliste', 'wide')}${btn('scan', 'Neu scannen', 'wide')}</div></form>`, { code });
+    <p class="big num" data-o="pk" style="margin-bottom:12px"></p><p class="err" role="alert"></p><div class="stack"><button class="btn main wide">Eintragen</button>${btn('productDish', 'Zur Gerichteliste', 'wide')}${opt.q ? btn('searchAgain', 'Zurück zur Suche', 'wide') : btn('scan', 'Neu scannen', 'wide')}</div></form>`, { code, source: opt.source || 'BARCODE', q: opt.q });
   productKcal();
 }
 function productVals() {
@@ -443,8 +460,11 @@ const A = {
     try { const stop = await startScan($('video', sheetEl), handleCode); if (sheetCtx === ctx) stopScan = stop; else stop(); }
     catch (e) { if (sheetCtx === ctx) { $('video', sheetEl).hidden = true; $('.err', sheetEl).textContent = e.name === 'NotAllowedError' ? 'Kilocoach darf die Kamera nicht nutzen. Erlaube es in den iPhone-Einstellungen unter Safari oder tippe die Nummer ein.' : 'Die Kamera lässt sich nicht starten. Tippe die Nummer ein oder nimm ein Foto.'; } }
   },
+  search: () => searchSheet(), searchAgain: () => searchSheet(sheetCtx.q),
+  takeProduct: (i) => { const p = sheetCtx.products[i], b = p.brand && !D.normalize(p.name).includes(D.normalize(p.brand)) ? `${p.brand} ` : ''; productSheet(p.code, { ...p, name: b + p.name }, { q: sheetCtx.q }); },
+  takeBase: (code) => { const f = foods.find((x) => x.code === code); productSheet(code, { name: f.name, kcal100: f.kcal, serving: null }, { q: sheetCtx.q, source: 'MANUAL' }); },
   serving: (_, el) => { $('form', sheetEl).grams.value = el.dataset.g; productKcal(); },
-  productDish: () => { const v = productOk(); if (v) toDish(v.name, v.kcal, 'BARCODE', D.mealFrom(v.name.trim(), [{ name: v.name.trim(), grams: v.g, kcal100: v.k, source: 'USER' }])); },
+  productDish: () => { const v = productOk(); if (v) toDish(v.name, v.kcal, sheetCtx.source, D.mealFrom(v.name.trim(), [{ name: v.name.trim(), grams: v.g, kcal100: v.k, source: 'USER' }])); },
   manualInstead: () => { closeSheet(); foodTab = 'manual'; render(); },
   // Getränke
   drink: (id, el) => {
@@ -518,7 +538,8 @@ const F = {
     mealChange(id ? D.setFood(draft.meal, id, p) : D.addComponent(draft.meal, { ...p, grams: g }));
   },
   code: (f) => { const c = f.code.value.trim(); if (setErr(sheetEl, /^\d{8,14}$/.test(c) ? '' : 'Ein Barcode hat 8 bis 14 Ziffern.')) handleCode(c); },
-  product: () => { const v = productOk(); if (!v) return; const name = v.name.trim(); closeSheet(); change(() => add({ name, kcal: v.kcal, source: 'BARCODE' }), `${name} hinzugefügt`, true); },
+  search: (f) => { const q = f.q.value.trim(); if (setErr(sheetEl, q.length < 2 ? 'Bitte mindestens zwei Zeichen eingeben.' : '')) { f.q.blur(); runSearch(q); } },
+  product: () => { const v = productOk(); if (!v) return; const name = v.name.trim(), source = sheetCtx.source; closeSheet(); change(() => add({ name, kcal: v.kcal, source }), `${name} hinzugefügt`, true); },
   drink: (f) => {
     const id = sheetCtx.id, per = D.parseInt10(f.per.value), ml = [...f.querySelectorAll('[data-a=ml][aria-pressed=true]')].map((b) => Number(b.dataset.ml));
     if (!setErr(f, checkName(f.name.value, st.drinkTypes, id) || (per >= 1 && per <= 9000 ? '' : 'kcal pro Liter: ganze Zahl von 1 bis 9000.') || (ml.length ? '' : 'Wähl mindestens eine Menge.'))) return;

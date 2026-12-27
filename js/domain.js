@@ -303,6 +303,17 @@ export function parseEstimate(text) {
   const kcal = Math.round(looseNum(obj.kcal));
   return kcal >= 1 && kcal <= C.MAX_KCAL ? { name, components: [], kcal } : null;
 }
+/** Trefferliste der Produktsuche: { code, name, brand, qty, kcal100|null, serving }, doppelte und namenlose entfallen. */
+export function parseSearch(r) {
+  if (!Array.isArray(r?.products)) return null;
+  const seen = new Set(), txt = (v) => typeof v === 'string' ? v.trim() : '';
+  return r.products.flatMap((p) => {
+    const x = parseProduct({ product: p }), code = txt(p?.code), brand = txt(p?.brands).split(',')[0].trim(), qty = txt(p?.quantity);
+    if (!x?.name || !/^\d{6,14}$/.test(code)) return [];
+    const kcal100 = x.kcal100 != null && x.kcal100 <= C.MAX_KCAL100 ? x.kcal100 : null, key = `${normalize(x.name)}|${normalize(brand)}|${kcal100 && Math.round(kcal100)}`;
+    return seen.has(key) ? [] : (seen.add(key), [{ code, name: x.name, brand, qty, kcal100, serving: x.serving }]);
+  });
+}
 /** Open-Food-Facts-Antwort: { name, kcal100|null, serving } oder null (nicht gefunden). */
 export function parseProduct(r) {
   if (String(r?.status) === '0' || !r?.product) return null;

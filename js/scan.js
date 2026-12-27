@@ -1,5 +1,5 @@
 // Barcode-Scanner: Kamerabild an die mitgelieferte zxing-Bibliothek, Produktdaten von Open Food Facts.
-import { parseProduct } from './domain.js';
+import { parseProduct, parseSearch } from './domain.js';
 let lib;
 const load = () => lib ||= new Promise((ok, no) => {
   const s = document.createElement('script'); s.src = 'lib/zxing-reader.js';
@@ -34,6 +34,25 @@ export async function startScan(video, onCode) {
   return stop;
 }
 export const scanFile = (file) => decode(file);
+const cache = new Map();
+/** Textsuche nach Produkten. Erlaubt sind 10 Anfragen pro Minute, daher nur auf Knopfdruck. Der Server lehnt manchmal kurz ab, dann bis zu drei Versuche. */
+export async function searchProducts(q, alive = () => true) {
+  const key = q.trim().toLowerCase();
+  if (cache.has(key)) return cache.get(key);
+  const url = `https://world.openfoodfacts.org/cgi/search.pl?${new URLSearchParams({ search_terms: q.trim(), search_simple: 1, action: 'process', json: 1, page_size: 50, sort_by: 'unique_scans_n',
+    tagtype_0: 'countries', tag_contains_0: 'contains', tag_0: 'germany', fields: 'code,product_name,product_name_de,brands,quantity,nutriments,serving_quantity' })}`;
+  let net = false;
+  for (let i = 0; i < 3 && alive(); i++) {
+    if (i) await new Promise((r) => setTimeout(r, 1500 * i));
+    if (!alive()) return [];
+    try {
+      const r = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(15000) }); net = false;
+      if (r.status === 429) break;
+      if (r.ok) { const l = parseSearch(await r.json()); if (l) { cache.set(key, l); return l; } }
+    } catch (e) { net = e instanceof TypeError; }
+  }
+  throw new Error(net ? 'Keine Verbindung zu Open Food Facts.' : 'Die Produktsuche ist gerade überlastet. Versuch es in einer Minute noch einmal oder scanne den Barcode.');
+}
 /** Produkt oder null (nicht gefunden); wirft bei Netz- oder Serverfehlern. */
 export async function lookup(code) {
   let r;

@@ -35,21 +35,22 @@ export async function startScan(video, onCode) {
 }
 export const scanFile = (file) => decode(file);
 const cache = new Map();
-/** Textsuche nach Produkten. Erlaubt sind 10 Anfragen pro Minute, daher nur auf Knopfdruck. Der Server lehnt manchmal kurz ab, dann bis zu drei Versuche. */
+/** Textsuche nach Produkten. Erlaubt sind 10 Anfragen pro Minute, daher nur auf Knopfdruck. Zeitweise verlangt der Server ein Konto; das wird gemeldet und nicht wiederholt. */
 export async function searchProducts(q, alive = () => true) {
   const key = q.trim().toLowerCase();
   if (cache.has(key)) return cache.get(key);
   const url = `https://world.openfoodfacts.org/cgi/search.pl?${new URLSearchParams({ search_terms: q.trim(), search_simple: 1, action: 'process', json: 1, page_size: 50, sort_by: 'unique_scans_n',
     tagtype_0: 'countries', tag_contains_0: 'contains', tag_0: 'germany', fields: 'code,product_name,product_name_de,brands,quantity,nutriments,serving_quantity' })}`;
   let net = false;
-  for (let i = 0; i < 3 && alive(); i++) {
-    if (i) await new Promise((r) => setTimeout(r, 1500 * i));
+  for (let i = 0; i < 2 && alive(); i++) {
+    if (i) await new Promise((r) => setTimeout(r, 2000));
     if (!alive()) return [];
     try {
       const r = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(15000) }); net = false;
       if (r.status === 429) break;
+      if (r.status === 401 || r.status === 403 || (r.status === 503 && /account|sign in/i.test(await r.clone().text()))) throw new Error('GATE');
       if (r.ok) { const l = parseSearch(await r.json()); if (l) { cache.set(key, l); return l; } }
-    } catch (e) { net = e instanceof TypeError; }
+    } catch (e) { if (e.message === 'GATE') throw new Error('Open Food Facts lässt die Textsuche gerade nur mit Konto zu. Scanne den Barcode oder nimm ein allgemeines Lebensmittel.'); net = e instanceof TypeError; }
   }
   throw new Error(net ? 'Keine Verbindung zu Open Food Facts.' : 'Die Produktsuche ist gerade überlastet. Versuch es in einer Minute noch einmal oder scanne den Barcode.');
 }

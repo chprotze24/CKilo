@@ -93,6 +93,11 @@ export function daySummaries(s, from, to, today) {
   }
   return out;
 }
+/** Tagesbudget: Verbrauch minus Zieldefizit, nie unter der Mindestzufuhr. */
+export function remaining(d) {
+  const budget = Math.max(d.tdee - d.targetDeficit, d.minIntake), left = budget - d.intake;
+  return { budget, left, state: left > 0 ? 'LEFT' : d.intake <= d.tdee ? 'GOAL_USED' : 'OVER', toBalance: d.tdee - d.intake };
+}
 const sum = (l, f) => l.reduce((a, x) => a + f(x), 0);
 export function cumulative(days) {
   const c = days.filter((d) => d.status === 'CLOSED');

@@ -68,3 +68,7 @@ dialog .x{position:absolute;top:10px;right:10px}
 #toast.on{display:flex}#toast button{font-weight:700;min-height:40px;text-decoration:underline;text-underline-offset:3px}
 @media(prefers-reduced-motion:no-preference){dialog[open]{animation:up .22s ease-out}@keyframes up{from{transform:translateY(40px);opacity:0}}}
 dialog h2.sub{font-size:17px;margin:14px 0 4px}
+.left{display:block;width:100%;text-align:left}.left>*{display:block}.left .cap{font-weight:650}.left .huge{font-size:46px;line-height:1.15;font-weight:780;letter-spacing:-.03em;margin:2px 0 10px}.left .huge small{font-size:19px;font-weight:600;letter-spacing:0}.left .row{display:flex;margin:6px 0 8px}
+.duo button{display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
+.three .btn{padding-inline:6px;min-width:0}
+@media(max-width:359px){.three .btn{font-size:15px}main{padding-inline:12px}}

@@ -146,6 +146,14 @@ V.onboarding = () => `<h1>Willkommen bei Kilocoach</h1>
   <label class="btn wide" style="position:relative">Sicherung laden<input type="file" accept=".json,application/json" data-i="import"></label>
   <p><small>Kilocoach ersetzt keine ärztliche oder ernährungsfachliche Beratung.</small></p>`;
 
+function leftCard(s) {
+  const r = D.remaining(s), pct = Math.min(100, 100 * s.intake / r.budget);
+  const [cap, num, sub] = r.state === 'LEFT' ? ['Heute noch übrig', r.left, s.targetDeficit ? `Dein Ziel von ${nf(s.targetDeficit)} kcal Defizit ist schon eingerechnet.` : 'Bis zu deinem Verbrauch, ohne Zieldefizit.']
+    : r.state === 'GOAL_USED' ? ['Tagesbudget aufgebraucht', 0, r.toBalance > 0 ? `Bis zu deinem Verbrauch sind es noch ${kcal(r.toBalance)}.` : 'Zufuhr und Verbrauch sind genau gleich.']
+    : ['Heute über deinem Verbrauch', -r.toBalance, 'Ein einzelner Tag macht wenig aus, der Wochenschnitt zählt.'];
+  return `<button type="button" class="card left" data-a="check" data-id="${today}"><span class="cap">${cap}</span><span class="huge num">${nf(num)} <small>kcal</small></span>
+    <span class="bar"><i style="width:${pct.toFixed(1)}%"></i></span><span class="row between num"><small>${nf(s.intake)} gegessen</small><small>Budget ${nf(r.budget)}</small></span><small>${sub}</small></button>`;
+}
 const STREAK_TEXT = { GOAL: 'Tagesziel gestern erreicht. Stark!', SLIGHT_DEFICIT: 'Gestern leicht im Minus. Weiter so.', BALANCED: 'Gestern genau ausgeglichen.', SMALL_SURPLUS: 'Gestern etwas mehr gegessen. Halb so wild.',
   SURPLUS: 'Gestern war es mehr. Heute geht es wieder auf Kurs.', VERY_LARGE_DEFICIT: 'Gestern war das Defizit sehr groß. Iss heute ausreichend.', INVALID: 'Gestern war die Zufuhr sehr niedrig, der Tag zählt nicht. Fehlt noch ein Eintrag?' };
 V.start = () => {
@@ -155,12 +163,12 @@ V.start = () => {
   const sk = D.streak(all, today, start), y = all.at(-2), next = D.nextMilestone(sk.days), prev = D.prevMilestone(sk.days);
   const line = sk.state === 'WAITING' ? 'Gestern fehlt noch. Trag nach, dann läuft die Serie weiter.' : sk.state === 'FRESH' ? 'Trag heute etwas ein und starte eine neue Serie.' : STREAK_TEXT[y && D.category(y)] || '';
   const by = new Map(week.map((d) => [d.date, d]));
-  return `<h1>Woche ${D.weekSinceStart(start, today)}</h1>
+  return `<h1>Woche ${D.weekSinceStart(start, today)}</h1>${leftCard(now)}
   ${open.length ? `<button type="button" class="hint" data-a="check" data-id="${open[0].date}"><span class="grow">${open.length === 1 ? '1 Vortag' : `${open.length} Vortage`} ohne Einträge</span>${ic('right')}</button>` : ''}
   ${since >= 2 ? `<button type="button" class="hint" data-a="addWeight"><span class="grow">Letzte Messung vor ${since} Tagen.<br><b>Gewicht eintragen</b></span>${ic('right')}</button>` : ''}
   <section class="card"><div class="duo">
     <button type="button" data-a="page" data-id="weeks"><span class="cap">Diese Woche</span>${fan(week, mon)}<div class="big num ${ws.enough ? '' : 'mute'}" style="margin-top:6px">${ws.enough ? `⌀ ${signed(ws.avg)}` : '⌀ –'}</div><small>KW ${D.isoWeek(today)}, ${ws.closed} von ${ws.days} Tagen${ws.enough ? '' : '<br>zu wenig Daten'}</small></button>
-    <button type="button" data-a="check" data-id="${today}"><span class="cap">Heute</span>${ring(now)}</button></div>
+    <button type="button" data-a="check" data-id="${today}"><span class="cap">Heute</span>${ring(now)}<small style="display:block;margin-top:8px">Bilanz bisher</small></button></div>
     <div class="legend"><span><i style="background:var(--base)"></i>Grundverbrauch</span><span><i style="background:var(--act)"></i>Aktivität</span><span><i style="background:var(--food)"></i>Zufuhr</span></div></section>
   <section class="card"><div class="three">${btn('quick', 'Mahlzeit', 'main', 'data-id="food"')}${btn('quick', 'Getränk', '', 'data-id="drink"')}${btn('quick', 'Aktivität', '', 'data-id="act"')}</div>
     <div style="margin-top:8px">${btn('check', 'Tagescheck', 'wide', `data-id="${today}"`)}</div></section>

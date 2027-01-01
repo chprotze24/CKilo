@@ -38,7 +38,7 @@ export function checkBackup(o) {
     o.periods.length && o.weights.length &&
     o.periods.every((p) => D.test(p.validFrom) && num(p.baseFactor, 1, 1.6) && num(p.targetDeficit, 0, 500)) &&
     o.weights.every((w) => ID.test(w.id) && D.test(w.date) && num(w.kg, 30, 300)) &&
-    o.intake.every((e) => idName(e) && D.test(e.date) && num(e.kcal, 0, 1e5) && ['MANUAL', 'PHOTO', 'BARCODE', 'DRINK'].includes(e.source) && meal(e.meal) &&
+    o.intake.every((e) => idName(e) && D.test(e.date) && num(e.kcal, 0, 1e5) && (e.grams == null || (num(e.grams, 1, 2000) && num(e.k100, 0, 900))) && ['MANUAL', 'PHOTO', 'BARCODE', 'DRINK'].includes(e.source) && meal(e.meal) &&
       (e.source !== 'DRINK' || (num(e.liters, 0, 10) && ID.test(e.drinkId)))) &&
     o.dishes.every((e) => idName(e) && num(e.kcal, 0, 5000) && meal(e.meal)) &&
     o.activities.every((e) => ID.test(e.id) && D.test(e.date) && ID.test(e.typeId) && num(e.durationMin, 1, 600)) &&

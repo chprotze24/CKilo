@@ -313,6 +313,13 @@ export function parseEstimate(text) {
   const kcal = Math.round(looseNum(obj.kcal));
   return kcal >= 1 && kcal <= C.MAX_KCAL ? { name, components: [], kcal } : null;
 }
+/** Zuletzt Gegessenes ohne Getränke: jeder Name einmal, mit der zuletzt eingetragenen Menge, neueste zuerst. */
+export function recentFoods(intake, limit) {
+  const seen = new Set();
+  return intake.map((e, i) => [e, i]).filter(([e]) => e.source !== 'DRINK').sort((a, b) => (b[0].ts || 0) - (a[0].ts || 0) || b[1] - a[1])
+    .map(([e]) => e).filter((e) => { const k = normalize(e.name); return !seen.has(k) && seen.add(k); }).slice(0, limit);
+}
+
 // ---------- Produktliste ----------
 const fold = (t) => t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/\p{M}+/gu, '').replace(/[^\p{L}\p{Nd}\n\t]+/gu, ' ');
 /** Liest die Produktliste; wirft, wenn sie unvollständig ist. */

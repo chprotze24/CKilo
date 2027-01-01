@@ -9,7 +9,7 @@ const { C } = D, $ = (q, el = document) => el.querySelector(q);
 const view = $('#view'), tabsEl = $('#tabs'), sheetEl = $('#sheet'), toastEl = $('#toast');
 let st = S.emptyState(), keys = { gemini: '', openrouter: '' };
 let today = D.logicalDay(), day = today, tab = 'start', page = null, from = null, foodTab = 'manual', range = 28;
-let draft = null, photo = null, stopScan = null, foods = null, sheetCtx = null, extraDrinks = new Set();
+let draft = null, photo = null, allRecent = false, stopScan = null, foods = null, sheetCtx = null, extraDrinks = new Set();
 const uid = () => crypto.randomUUID();
 
 // ---------- Anzeige ----------
@@ -184,12 +184,18 @@ V.weeks = () => {
     <p style="margin-top:8px"><small>${c.diff > 0 ? 'Weniger Defizit als geplant.' : c.diff < 0 ? 'Mehr Defizit als geplant.' : 'Genau nach Plan.'}</small></p>` : '<p class="mute">Noch keine abgeschlossenen Tage.</p>'}</section>${out}`;
 };
 
-const entryRow = (e) => `<li><button type="button" class="hit" data-a="entry" data-id="${e.id}">${ic(e.source)}<span class="t">${esc(e.name)}${e.source === 'DRINK' ? `<small>${liters(e.liters * 1000)} l</small>` : e.meal ? '<small>mit Zutaten</small>' : ''}</span><b class="num">${nf(e.kcal)}</b></button>${e.source === 'DRINK' ? '<span style="width:44px"></span>' : ib('again', 'plus', `${e.name} noch einmal eintragen`, e.id)}</li>`;
+const amount = (e) => e.grams ? `${nf(e.grams)} g` : e.meal?.total ? `${nf(e.meal.total)} g, mit Zutaten` : '';
+function recentCard() {
+  const l = D.recentFoods(st.intake, 21), n = allRecent ? 20 : 5;
+  if (!l.length) return '';
+  return `<section class="card"><h2>Zuletzt gegessen</h2><p style="margin:-6px 0 4px"><small>Antippen trägt es mit derselben Menge ein. Der Stift ändert sie vorher.</small></p><ul class="list">${l.slice(0, n).map((e) => `<li><button type="button" class="hit" data-a="quickAdd" data-id="${e.id}" aria-label="${esc(e.name)}, ${nf(e.kcal)} kcal, eintragen">${ic('plus')}<span class="t">${esc(e.name)}${amount(e) ? `<small class="num">${amount(e)}</small>` : ''}</span><b class="num">${nf(e.kcal)}</b></button>${ib('again', 'edit', `${e.name} mit anderer Menge eintragen`, e.id)}</li>`).join('')}</ul>${l.length > 5 ? btn('allRecent', allRecent ? 'Weniger zeigen' : 'Mehr zeigen', 'small wide') : ''}</section>`;
+}
+const entryRow = (e) => `<li><button type="button" class="hit" data-a="entry" data-id="${e.id}">${ic(e.source)}<span class="t">${esc(e.name)}${e.source === 'DRINK' ? `<small>${liters(e.liters * 1000)} l</small>` : amount(e) ? `<small class="num">${amount(e)}</small>` : ''}</span><b class="num">${nf(e.kcal)}</b></button>${e.source === 'DRINK' ? '<span style="width:44px"></span>' : ib('again', 'plus', `${e.name} noch einmal eintragen`, e.id)}</li>`;
 const entryList = (l) => l.length ? `<ul class="list">${l.map(entryRow).join('')}</ul>` : '<p class="mute">Noch keine Einträge.</p>';
 V.food = () => {
   const l = foodOn(day), head = `<h1>Mahlzeiten</h1>${dayNav()}${seg('foodTab', [['manual', 'Manuell'], ['list', 'Liste'], ['photo', 'Foto'], ['drinks', 'Getränke']], foodTab)}`;
   const sumCard = `<section class="card"><div class="row between"><h2>Tagessumme</h2><b class="num">${kcal(l.reduce((a, e) => a + e.kcal, 0))}</b></div><div style="margin-top:6px">${entryList(l)}</div></section>`;
-  if (foodTab === 'manual') return `${head}<div style="margin-bottom:12px">${btn('search', ic('search') + 'Essen suchen', 'main wide')}</div><form class="card" data-f="manual">${field('Name', 'name', '', `maxlength="${C.MAX_NAME}"`)}${field('Kalorien (kcal)', 'kcal', '', INT)}<p class="err" role="alert"></p>
+  if (foodTab === 'manual') return `${head}<div style="margin-bottom:12px">${btn('search', ic('search') + 'Essen suchen', 'main wide')}</div>${recentCard()}<form class="card" data-f="manual"><h2>Selbst eintragen</h2>${field('Name', 'name', '', `maxlength="${C.MAX_NAME}"`)}${field('Kalorien (kcal)', 'kcal', '', INT)}<p class="err" role="alert"></p>
     <div class="stack"><button class="btn wide">Hinzufügen</button>${btn('ingredients', 'Mit Zutaten erfassen', 'wide')}</div></form>${sumCard}`;
   if (foodTab === 'list') {
     const fav = sorted(st.dishes.filter((d) => d.fav)), rest = sorted(st.dishes.filter((d) => !d.fav));
@@ -333,9 +339,9 @@ async function runSearch(q) {
   ctx.moreBase = () => { $('[data-o=base]', box).outerHTML = baseHtml(40); };
 }
 function productSheet(code, p, opt = {}) {
-  sheet(`<h2>${opt.source === 'MANUAL' ? 'Menge eintragen' : p.name ? 'Produkt' : 'Produkt ohne Namen'}</h2><form data-f="product">${field('Name', 'name', p.name.slice(0, C.MAX_NAME), `maxlength="${C.MAX_NAME}"`)}<div class="two">${field('kcal pro 100 g', 'k100', p.kcal100 == null ? '' : String(Math.round(p.kcal100 * 10) / 10).replace('.', ','), `${DEC} data-i="product"`)}${field('Menge in g', 'grams', 100, `${INT} data-i="product"`)}</div>
+  sheet(`<h2>${opt.edit ? 'Eintrag bearbeiten' : opt.source === 'MANUAL' || opt.grams ? 'Menge eintragen' : p.name ? 'Produkt' : 'Produkt ohne Namen'}</h2><form data-f="product">${field('Name', 'name', p.name.slice(0, C.MAX_NAME), `maxlength="${C.MAX_NAME}"`)}<div class="two">${field('kcal pro 100 g', 'k100', p.kcal100 == null ? '' : String(Math.round(p.kcal100 * 10) / 10).replace('.', ','), `${DEC} data-i="product"`)}${field('Menge in g', 'grams', opt.grams || 100, `${INT} data-i="product"`)}</div>
     ${opt.dish ? `<div class="three" style="margin-bottom:6px">${[['Klein', 200], ['Mittel', 350], ['Groß', 500]].map(([n, g]) => btn('serving', `${n}<br>${g} g`, 'small num', `data-g="${g}"`)).join('')}</div><p style="margin-bottom:10px"><small>Grobe Richtwerte für einen Teller. Genauer wird es mit der Küchenwaage.</small></p>` : ''}${p.serving ? `<p style="margin-bottom:10px">${btn('serving', `Eine Portion: ${p.serving} g`, 'small', `data-g="${p.serving}"`)}</p>` : ''}${p.kcal100 == null ? '<p style="margin-bottom:10px"><small>Für dieses Produkt fehlen die Kalorien. Sie stehen auf der Verpackung.</small></p>' : ''}
-    <p class="big num" data-o="pk" style="margin-bottom:12px"></p><p class="err" role="alert"></p><div class="stack"><button class="btn main wide">Eintragen</button>${btn('productDish', 'Zur Gerichteliste', 'wide')}${opt.q ? btn('searchAgain', 'Zurück zur Suche', 'wide') : btn('scan', 'Neu scannen', 'wide')}</div></form>`, { code, source: opt.source || 'BARCODE', q: opt.q });
+    <p class="big num" data-o="pk" style="margin-bottom:12px"></p><p class="err" role="alert"></p><div class="stack"><button class="btn main wide">${opt.edit ? 'Speichern' : 'Eintragen'}</button>${btn('productDish', 'Zur Gerichteliste', 'wide')}${opt.edit ? btn('delEntry', 'Löschen', 'wide danger', `data-id="${opt.edit}"`) : opt.grams ? '' : opt.q ? btn('searchAgain', 'Zurück zur Suche', 'wide') : btn('scan', 'Neu scannen', 'wide')}</div></form>`, { code, source: opt.source || 'BARCODE', q: opt.q, edit: opt.edit });
   productKcal();
 }
 function productVals() {
@@ -404,9 +410,12 @@ const A = {
   entry: (id) => {
     const e = st.intake.find((x) => x.id === id);
     if (e.meal) return openMeal(e.meal, { mode: 'edit', id, source: e.source, manual: e.kcal === D.mealKcal(e.meal) ? null : e.kcal });
+    if (e.grams) return productSheet('', { name: e.name, kcal100: e.k100 }, { grams: e.grams, source: e.source, edit: id });
     sheet(entryForm('Eintrag bearbeiten', 'entry', e.name, e.kcal, `${e.source === 'DRINK' ? '' : btn('entryDish', 'Zur Gerichteliste', 'wide')}${btn('delEntry', 'Löschen', 'wide danger', `data-id="${id}"`)}`), { id });
   },
-  again: (id) => { const e = st.intake.find((x) => x.id === id); if (e.meal) return openMeal(e.meal, { mode: 'new', source: e.source, manual: e.kcal === D.mealKcal(e.meal) ? null : e.kcal }); sheet(entryForm('Noch einmal', 'again', e.name, e.kcal, '', 'Hinzufügen'), { source: e.source }); },
+  quickAdd: (id) => { const e = st.intake.find((x) => x.id === id); change(() => add({ name: e.name, kcal: e.kcal, source: e.source, meal: structuredClone(e.meal), ...(e.grams ? { grams: e.grams, k100: e.k100 } : {}) }), `${e.name} hinzugefügt`, true); },
+  allRecent: () => { allRecent = !allRecent; render(); },
+  again: (id) => { const e = st.intake.find((x) => x.id === id); if (e.meal) return openMeal(e.meal, { mode: 'new', source: e.source, manual: e.kcal === D.mealKcal(e.meal) ? null : e.kcal }); if (e.grams) return productSheet('', { name: e.name, kcal100: e.k100 }, { grams: e.grams, source: e.source }); sheet(entryForm('Noch einmal', 'again', e.name, e.kcal, '', 'Hinzufügen'), { source: e.source }); },
   delEntry: (id) => { closeSheet(); if (page === 'meal') { draft = null; page = from?.page === 'meal' ? null : from?.page ?? null; } change((s) => { s.intake = s.intake.filter((x) => x.id !== id); }, 'Eintrag gelöscht', true); },
   entryDish: () => { const f = $('form', sheetEl), e = st.intake.find((x) => x.id === sheetCtx.id); if (setErr(f, checkName(f.name.value) || checkKcal(f.kcal.value))) toDish(f.name.value, D.parseInt10(f.kcal.value), e.source); },
   ingredients: () => openMeal(newMeal($('[data-f=manual]', view)?.name.value.trim()), { mode: 'new', source: 'MANUAL' }),
@@ -544,7 +553,7 @@ const F = {
   },
   code: (f) => { const c = f.code.value.trim(); if (setErr(sheetEl, /^\d{8,14}$/.test(c) ? '' : 'Ein Barcode hat 8 bis 14 Ziffern.')) handleCode(c); },
   search: (f) => { const q = f.q.value.trim(); if (setErr(sheetEl, q.length < 2 ? 'Bitte mindestens zwei Zeichen eingeben.' : '')) { f.q.blur(); runSearch(q); } },
-  product: () => { const v = productOk(); if (!v) return; const name = v.name.trim(), source = sheetCtx.source; closeSheet(); change(() => add({ name, kcal: v.kcal, source }), `${name} hinzugefügt`, true); },
+  product: () => { const v = productOk(); if (!v) return; const name = v.name.trim(), { source, edit } = sheetCtx, e = { name, kcal: v.kcal, grams: v.g, k100: v.k }; closeSheet(); if (edit) change((s) => upd(s.intake, edit, e), 'Gespeichert'); else change(() => add({ source, ...e }), `${name} hinzugefügt`, true); },
   drink: (f) => {
     const id = sheetCtx.id, per = D.parseInt10(f.per.value), ml = [...f.querySelectorAll('[data-a=ml][aria-pressed=true]')].map((b) => Number(b.dataset.ml));
     if (!setErr(f, checkName(f.name.value, st.drinkTypes, id) || (per >= 1 && per <= 9000 ? '' : 'kcal pro Liter: ganze Zahl von 1 bis 9000.') || (ml.length ? '' : 'Wähl mindestens eine Menge.'))) return;
